@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>System</title>
+
+<style>
+html,body{
+  margin:0;
+  width:100%;
+  height:100%;
+  background:#000;
+  color:#00ff55;
+  font-family:monospace;
+  font-size:12px;
+  line-height:1.2em;
+  overflow:hidden;
+}
+
+/* TERMINAL */
+#screen{
+  height:100vh;
+  padding:8px;
+  white-space:pre-line;
+  overflow:auto;
+  scrollbar-width:none;
+  font-size:12px;
+  line-height:1.2em;
+  text-align:left; 
+}
+#screen::-webkit-scrollbar{display:none}
+
+/* BAR */
+.bar{
+  width:200px;
+  height:6px;
+  border:1px solid #00ff55;
+  margin:4px 0;
+}
+.fill{height:100%;width:0;background:#00ff55}
+
+/* POPUP */
+.popup{
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.85);
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  z-index:9999;
+}
+.popupBox{
+  background:#040404;
+  border:1px solid #00ff55;
+  padding:12px;
+  width:220px;
+  text-align:center;
+  font-size:12px;
+}
+.popupBox h3{margin:0 0 6px;font-size:13px}
+.popupBox p{font-size:12px;margin-bottom:8px}
+.popupBtn{
+  border:1px solid #00ff55;
+  padding:4px 12px;
+  display:inline-block;
+  font-size:12px;
+  cursor:pointer;
+}
+.popupBtn:hover{
+  background:#00ff55;
+  color:#000;
+}
+</style>
+</head>
+
+<body>
+<div id="screen"></div>
+
+<script>
+/* ================== GLOBALS ================== */
+let clickCount = 0;
+const maxClicks = 7;
+
+/* ================== UTIL FUNCTIONS ================== */
+function createScreen(){
+  const s = document.createElement("div");
+  s.id = "screen";
+  document.body.innerHTML = "";
+  document.body.appendChild(s);
+  s.addEventListener("wheel", e=>e.preventDefault(), {passive:false});
+  s.addEventListener("touchmove", e=>e.preventDefault(), {passive:false});
+  return s;
+}
+
+function beep(){
+ try{
+  const ctx=new AudioContext();
+  const o=ctx.createOscillator();
+  o.frequency.value=800;
+  o.connect(ctx.destination);
+  o.start();
+  setTimeout(()=>{o.stop();ctx.close()},120);
+ }catch{}
+}
+
+function vibrate(ms=120){
+ if(navigator.vibrate) navigator.vibrate(ms);
+}
+
+function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
+
+/* ================== TERMINAL FUNCTIONS ================== */
+function line(s,text=""){s.innerHTML+=text+"\n";s.scrollTop=s.scrollHeight}
+
+async function typeText(s,text,spd=35){ // slower typing
+ for(let c of text){
+  s.innerHTML+=c;
+  s.scrollTop=s.scrollHeight;
+  await sleep(spd);
+ }
+ line(s);
+}
+
+async function bar(s,label,speed){
+ line(s,label);
+ const b=document.createElement("div");
+ b.className="bar";
+ const f=document.createElement("div");
+ f.className="fill";
+ b.appendChild(f);
+ s.appendChild(b);
+ for(let w=0;w<=100;w+=2){
+  f.style.width=w+"%";
+  s.scrollTop=s.scrollHeight;
+  await sleep(speed);
+ }
+ line(s);
+}
+
+/* ================== POPUPS ================== */
+async function simplePopup(title,text){
+ return new Promise(async res=>{
+  beep(); vibrate(100);
+  const p=document.createElement("div");
+  p.className="popup";
+  p.innerHTML=`
+   <div class="popupBox">
+    <h3>${title}</h3>
+    <p>${text}</p>
+    <div class="popupBtn">ALLOW</div>
+   </div>`;
+  document.body.appendChild(p);
+
+  await sleep(500);
+  p.querySelector(".popupBtn").innerText="GRANTED ✔";
+  beep(); vibrate(200);
+  await sleep(400);
+  p.remove();
+  res();
+ });
+}
+
+function confirmPopup(title,text){
+ return new Promise(async resolve=>{
+   beep(); vibrate(100);
+   const p=document.createElement("div");
+   p.className="popup";
+   p.innerHTML=`
+     <div class="popupBox">
+       <h3>${title}</h3>
+       <p>${text}</p>
+       <div style="display:flex; justify-content:space-around;">
+         <div class="popupBtn" id="yesBtn">YES</div>
+         <div class="popupBtn" id="noBtn">NO</div>
+       </div>
+     </div>`;
+   document.body.appendChild(p);
+
+   p.querySelector("#yesBtn").addEventListener("click",async()=>{
+     beep(); vibrate(200);
+     p.remove();
+     resolve(true);
+   });
+   p.querySelector("#noBtn").addEventListener("click",async()=>{
+     beep(); vibrate(120);
+     p.remove();
+     resolve(false);
+   });
+ });
+}
+
+/* ================== BLACK SCREEN ================== */
+function showBlack(){
+ document.body.innerHTML="";
+ document.body.style.background="#000";
+ document.body.style.color="#00ff55";
+ document.body.style.display="flex";
+ document.body.style.flexDirection="column";
+ document.body.style.justifyContent="flex-start";
+ document.body.style.alignItems="flex-start";
+ document.body.style.fontSize="12px";
+ document.body.style.padding="8px";
+
+ const ip=document.createElement("div");
+ const loc=document.createElement("div");
+ const time=document.createElement("div");
+ ip.style.marginBottom="4px";
+ loc.style.marginBottom="4px";
+
+ ip.innerText="FETCHING IP...";
+ loc.innerText="LOCATING...";
+ document.body.append(ip,loc,time);
+
+ fetch("https://ipapi.co/json/")
+  .then(r=>r.json())
+  .then(d=>{
+    ip.innerText="IP : "+d.ip;
+    loc.innerText="LOCATION : "+d.city+", "+d.country_name;
+  })
+  .catch(()=>{
+    ip.innerText="IP : UNAVAILABLE";
+    loc.innerText="LOCATION : UNAVAILABLE";
+  });
+
+ function tick(){
+   time.innerText="TIME : "+new Date().toLocaleTimeString();
+ }
+ tick(); setInterval(tick,1000);
+}
+
+/* ================== MAIN RUN ================== */
+async function run(){
+ const s = createScreen();
+
+ await typeText(s,"Booting Secure Kernel v8.1...");
+ await typeText(s,"Initializing environment...");
+ await bar(s,"Verifying hardware",55);
+
+ await simplePopup("Camera Access","Allow camera access?");
+ line(s,"CAMERA ACCESS ........ GRANTED ✔");
+
+ await typeText(s,"Mounting internal storage...");
+ await bar(s,"Decrypting filesystem",50);
+
+ await simplePopup("Storage Access","Allow storage access?");
+ line(s,"STORAGE ACCESS ....... GRANTED ✔");
+
+ // realistic module + file downloads
+ const files = ["plg_core", "plg_ui", "plg_audio", "plg_net", "plg_storage"];
+ for(let i=0;i<files.length;i++){
+   line(s,`Downloading ${files[i]}_v${Math.floor(Math.random()*10)+1}.plg ...`);
+   await sleep(300);
+   line(s,`Extracting ${files[i]}...`);
+   await sleep(200);
+   line(s,`Checking ${files[i]} integrity ... OK`);
+   await sleep(150);
+ }
+
+ // load extra modules
+ for(let i=0;i<40;i++){
+   line(s,"Loading module_"+(12000+i)+".sys ........ OK");
+   await sleep(25);
+ }
+
+ await simplePopup("Device Access","Allow device access?");
+ line(s,"DEVICE ACCESS ........ GRANTED ✔");
+
+ await typeText(s,"Establishing encrypted uplink...");
+ await bar(s,"Handshake authentication",45);
+
+ for(let i=0;i<50;i++){
+  line(s,"STREAM PACKET [0x"+Math.random().toString(16).slice(2,10).toUpperCase()+"] SENT");
+  await sleep(30);
+ }
+
+ await typeText(s,"PROCESS COMPLETE ✔");
+ await sleep(3000); // wait 3 seconds before final screen
+ showBlack();
+
+ localStorage.setItem("visited_once","yes");
+}
+
+/* ================== ENTRY ================== */
+if(localStorage.getItem("visited_once")){
+ showBlack();
+}else{
+ run();
+}
+
+/* ================== 7-CLICK POPUP ================== */
+document.addEventListener("click", async()=>{
+ clickCount++;
+ if(clickCount >= maxClicks){
+   clickCount = 0;
+   const sendMore = await confirmPopup("Data Pack","Do you want to send more data pack?");
+   if(sendMore) run();
+ }
+});
+</script>
+</body>
+</html>
+  
